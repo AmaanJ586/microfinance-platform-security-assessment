@@ -65,6 +65,42 @@ Screenshots of the lab environment, login page, borrower profile, network config
 ### Snapshot
 A VirtualBox snapshot named `pre-assessment` was created before beginning security assessment and hardening activities.
 
+## Task 2 — Linux Server Hardening
+
+### Objective
+Harden an Ubuntu Linux server by securing SSH access, configuring a firewall, auditing services, and testing blocked network access.
+
+### Security Measures Implemented
+- SSH public-key authentication configured.
+- Password-based SSH login disabled.
+- Root SSH login disabled.
+- UFW firewall enabled.
+- Incoming connections denied by default.
+- SSH (port 22) and HTTP (port 80) allowed.
+- Firewall block testing performed on port 2222.
+- Firewall logs inspected to confirm blocked traffic.
+- Running services and listening ports audited.
+- FTP and Telnet service units checked.
+
+### Files
+- `docs/linux-hardening-report.md` — Assessment findings and results.
+- `docs/secure-server-hardening-checklist.md` — Security checklist.
+- `evidence/task-2-linux-hardening/` — Screenshots of testing and configuration.
+
+### Result
+The Ubuntu server was hardened with secure SSH configuration and firewall rules. A connection attempt to TCP port 2222 was blocked and recorded by UFW, confirming the firewall's filtering behavior.
+
+### Tools
+- Ubuntu Linux
+- OpenSSH
+- UFW
+- Nginx
+- Windows PowerShell
+- `ss`
+- `systemctl`
+- `journalctl` / UFW logs
+- `Test-NetConnection`
+
 ### Safety
 This assessment is performed on a self-created fictional application in an isolated lab environment. No real customer information or production systems are involved.
 
