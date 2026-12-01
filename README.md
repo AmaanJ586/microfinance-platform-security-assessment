@@ -12,7 +12,7 @@ This project is a security assessment of a fictional microfinance platform creat
 ## Project Tasks
 
 - [x] Task 1 — Define Scope and Build the Lab Environment
-- [ ] Task 2 — Harden the Linux Server and Prove It
+- [x] Task 2 — Harden the Linux Server and Prove It
 - [ ] Task 3 — Assess Authentication and Session Handling
 - [ ] Task 4 — Test Authorisation and Input Handling
 - [ ] Task 5 — Compile Findings and Handover Package
@@ -60,7 +60,7 @@ Nginx was installed and configured as a reverse proxy to the Flask application r
 These credentials are for the isolated lab application only.
 
 ### Evidence
-Screenshots of the lab environment, login page, borrower profile, network configuration, Nginx status, and VirtualBox snapshot are available in the `evidence/` folder.
+Screenshots of the lab environment, login page, borrower profile, network configuration, Nginx status, and VirtualBox snapshot are available in the `evidence/Task1/` folder.
 
 ### Snapshot
 A VirtualBox snapshot named `pre-assessment` was created before beginning security assessment and hardening activities.
@@ -85,7 +85,7 @@ Harden an Ubuntu Linux server by securing SSH access, configuring a firewall, au
 ### Files
 - `docs/linux-hardening-report.md` — Assessment findings and results.
 - `docs/secure-server-hardening-checklist.md` — Security checklist.
-- `evidence/task-2-linux-hardening/` — Screenshots of testing and configuration.
+- `evidence/Task2-Linux-Server-Hardening/` — Screenshots of testing and configuration.
 
 ### Result
 The Ubuntu server was hardened with secure SSH configuration and firewall rules. A connection attempt to TCP port 2222 was blocked and recorded by UFW, confirming the firewall's filtering behavior.
