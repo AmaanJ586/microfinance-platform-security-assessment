@@ -95,6 +95,6 @@ These changes reduce the server's exposure to unauthorized access and improve it
 
 Screenshots for this assessment are stored in:
 
-`evidence/task-2-linux-hardening/`
+`evidence/Task2-Linux-Server-Hardening/`
 
 The evidence includes SSH configuration, firewall status and rules, blocked port testing, firewall logs, running services, and listening ports.
