@@ -104,6 +104,20 @@ The Ubuntu server was hardened with secure SSH configuration and firewall rules.
 ### Safety
 This assessment is performed on a self-created fictional application in an isolated lab environment. No real customer information or production systems are involved.
 
+## Task 3 — Authentication and Session Handling
+
+Tested login behavior, session-cookie attributes, logout, and replay of a previously issued session cookie using Burp Suite Community Edition against the local fictional application.
+
+### Findings
+- A previously issued session cookie was accepted when replayed against `/profile` after logout.
+- The session cookie included `HttpOnly` but did not include `Secure` or `SameSite` in the captured response.
+
+### Evidence and report
+- Report: `docs/authentication-session-report.md`
+- Screenshots: `evidence/Task3/`
+
+The report includes the observed requests and responses, impact, recommendations, and retesting steps. Sensitive cookie values and profile details are redacted from public evidence.
+
 ## Disclaimer
 
 This project is conducted for educational and defensive cybersecurity purposes. No real financial platform, customer information, or production infrastructure is involved.
