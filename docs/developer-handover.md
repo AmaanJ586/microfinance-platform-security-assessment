@@ -1,240 +1,291 @@
-# Developer Handover and Remediation Guide
+# Developer Handover
 ## Microfinance Platform Security Assessment & Hardening
 
 **Client:** Ezitech  
-**Project:** Microfinance Platform Security Assessment & Hardening  
 **Prepared by:** Amaan Jahangir  
-**Target:** Fictional microfinance application in an isolated test environment
+**Project:** Microfinance Platform Security Assessment & Hardening  
+**Environment:** Isolated VirtualBox laboratory  
+**Date:** November–December 2026
 
 ---
 
 ## 1. Purpose
 
-This document provides developers with steps to remediate the security findings recorded in the security assessment report.
+This document provides developers with the security findings, implemented remediation, retesting results, and recommended next steps from the microfinance platform security assessment.
 
-The assessment identified four application findings:
+The assessment covered authentication, session management, authorization, SQL injection, cookie security attributes, and Linux server hardening.
 
-- Session remains usable after logout.
-- Session cookie is missing `Secure` and `SameSite` attributes.
-- Borrower lookup does not enforce record ownership.
-- SQL injection allows login authentication bypass.
+The application fixes described below were implemented and tested in the local Flask demonstration application. They should not automatically be considered production-ready.
 
-The guide also includes retest instructions. A finding should only be marked fixed after the change has been implemented and the retest has passed.
+## 2. Application Findings and Remediation
 
-## 2. Remediation order
+### F-01: Session Management and Logout Replay
 
-Address the findings in this order:
+**Issue:**
 
-1. SQL injection and authentication bypass
-2. Borrower-record authorization
-3. Session invalidation on logout
-4. Session-cookie configuration
+A previously authenticated session request could potentially be reused after logout if the server did not properly invalidate the session.
 
-The first two findings can allow unauthorized access to accounts or borrower information and should be prioritized.
+**Remediation implemented:**
 
-## 3. F-04 — SQL Injection in Login
+- Generate a session token after successful login.
+- Store the active token on the server.
+- Validate the token on protected routes.
+- Revoke the active token during logout.
+- Clear the browser session after logout.
 
-**Affected endpoint:** `POST /`  
-**Assessment evidence:** `evidence/Task4/sqli-01-baseline-failed-login-normal.png`, `evidence/Task4/sqli-02-confirmed-login-bypass.png`
+**Retest result:**
 
-### Problem
+A captured authenticated request was replayed before logout and worked. After logout, replaying the old request returned the login page rather than granting access.
 
-The login route concatenates user input into a SQL statement. A crafted password value caused the application to redirect to `/profile` without a valid password.
+**Status:** <badge color="success">Passed locally</badge>
 
-### Fix instructions
+**Evidence:**
 
-1. Locate the Flask login route that handles `POST /`.
-2. Find the SQL query that uses the submitted username and password.
-3. Remove string concatenation or formatting that inserts user input directly into SQL.
-4. Use parameterized queries supported by the database driver.
-5. Retrieve the user by username using a parameterized query.
-6. Store password hashes rather than plaintext passwords.
-7. Verify the submitted password using the password-hashing library’s verification function.
-8. Ensure that a failed password check does not create an authenticated session or redirect to `/profile`.
-9. Return a generic login failure message for invalid credentials.
+`evidence/Task5/session-fix-old-cookie-rejected.png`
 
-### Example query
+**Developer recommendations:**
 
-For a SQLite-style database driver, a parameterized username lookup can look like this:
+- Replace the in-memory session-token dictionary with persistent server-side session storage.
+- Implement appropriate session expiration.
+- Support safe handling of multiple sessions where required.
+- Ensure session identifiers are regenerated after authentication.
+- Revoke sessions when users log out or when security events require it.
+
+**Important limitation:**
+
+The current token store uses an in-memory Python dictionary. Application restarts clear the stored tokens, so this implementation is suitable only for the demonstration environment.
+
+### F-02: Cookie Security Attributes
+
+**Issue:**
+
+Session cookies require appropriate security attributes to reduce exposure and misuse.
+
+**Remediation implemented:**
+
+The Flask application was configured with:
 
 ```python
-cursor.execute(
-    "SELECT * FROM users WHERE username = ?",
-    (username,)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=False,
 )
 ```
 
-Use the parameter placeholder syntax required by the database driver in the application. Do not copy the SQLite placeholder into a different database driver without checking its requirements.
+**Retest result:**
 
-### Retest
+- HttpOnly: Configured and verified.
+- SameSite=Lax: Configured and verified.
+- Secure: Not verified over HTTPS; disabled during local HTTP testing.
 
-1. Submit a normal login request with an incorrect password.
-2. Confirm that the login is rejected.
-3. Submit the same SQL injection payload used in the assessment:
+**Status:** <badge color="warning">Partially verified</badge>
 
-```text
-' OR '1'='1
+**Evidence:**
+
+`evidence/Task5/cookie-samesite-lax.png`
+
+**Developer recommendations:**
+
+For production deployment:
+
+1. Configure HTTPS.
+2. Enable the Secure cookie attribute.
+3. Verify that cookies are sent only over HTTPS.
+4. Retest HttpOnly and SameSite behavior.
+5. Review cookie expiration and session lifecycle settings.
+
+The Secure setting should be enabled for production:
+
+```python
+SESSION_COOKIE_SECURE = True
 ```
 
-4. Confirm that the application rejects the login and does not redirect to `/profile`.
-5. Confirm that no authenticated session is created.
-6. Save the new request and response as remediation evidence.
+### F-03: Insecure Direct Object Reference (IDOR)
 
-**Expected result:** Both the normal incorrect password and the injection payload fail authentication.
+**Issue:**
 
----
+A user could potentially attempt to access another borrower's record by changing the borrower identifier in the URL.
 
-## 4. F-03 — Borrower Record Authorization / IDOR
+**Remediation implemented:**
 
-**Affected endpoint:** `GET /borrower/<borrower_id>`  
-**Assessment evidence:** `evidence/Task4/idor-01-login-request.png`, `evidence/Task4/idor-02-testuser-profile-request.png`, `evidence/Task4/idor-03-testuser-accesses-BR1001.png`
+An ownership check was added to the borrower detail route.
 
-### Problem
+The demonstration ownership mapping is:
 
-The application checked whether a session existed but did not verify that the authenticated user was authorized to access the requested borrower record.
+```python
+owners = {
+    "admin": "BR-1001",
+    "testuser": "BR-1002"
+}
+```
 
-### Fix instructions
+The application checks the logged-in username against the requested borrower record and denies access when the record does not belong to that user.
 
-1. Locate the route that handles `/borrower/<borrower_id>`.
-2. Identify the authenticated user using the server-side session.
-3. Retrieve the requested borrower record using the supplied borrower ID.
-4. Before returning any borrower data, check whether the authenticated user is authorized to access that record.
-5. Deny access if the ownership or authorization check fails.
-6. Return `403 Forbidden` or an appropriate non-disclosing response for unauthorized requests.
-7. Apply the same object-level authorization check to every endpoint that accepts a borrower or other object ID from the client.
-8. Add automated tests for authorized and unauthorized access.
+**Retest result:**
 
-Do not rely on the borrower ID being difficult to guess. Authorization must be checked on the server for every request.
+- `testuser` requesting `/borrower/BR-1001` received a Forbidden (403) response.
+- `testuser` requesting `/borrower/BR-1002` could access their own record.
 
-### Retest
+**Status:** <badge color="success">Passed locally</badge>
 
-1. Log in as `testuser`.
-2. Request the account’s own borrower record.
-3. Confirm that the authorized record is returned.
-4. Request `/borrower/BR-1001` using the same `testuser` session.
-5. Confirm that the response does not contain the admin borrower’s record.
-6. Repeat with any other borrower-related endpoint that accepts an object ID.
-7. Save the new request and response as remediation evidence.
+**Evidence:**
 
-**Expected result:** A user can access only borrower records they are authorized to view.
+- `evidence/Task5/idor-fix-forbidden.png`
+- `evidence/Task5/idor-fix-own-record.png`
 
----
+**Developer recommendations:**
 
-## 5. F-01 — Session Remains Usable After Logout
+- Perform ownership checks on every protected endpoint.
+- Retrieve ownership information from trusted database records.
+- Do not rely on hardcoded username-to-record mappings in production.
+- Apply role-based access control where appropriate.
+- Return suitable authorization errors when access is denied.
 
-**Affected endpoint:** `GET /profile`  
-**Assessment evidence:** `evidence/Task3/07-replayed-profile-request.png`, `evidence/Task3/08-replay-after-logout-profile-response.png`
+### F-04: SQL Injection
 
-### Problem
+**Issue:**
 
-A previously issued session cookie remained valid after logout. Replaying the old cookie returned the borrower profile with HTTP `200 OK`.
+Unsafe SQL query construction can allow user input to alter the intended database query.
 
-### Fix instructions
+**Remediation implemented:**
 
-1. Locate the application’s logout route.
-2. Identify how the application creates and validates sessions.
-3. Invalidate the authenticated session when the user logs out.
-4. If the application uses signed client-side session cookies, determine how the application will revoke previously issued cookies. Clearing the browser cookie alone does not invalidate a copied cookie.
-5. If immediate revocation is required, implement server-side session storage or another session-revocation mechanism.
-6. Ensure protected routes reject expired or revoked sessions.
-7. Apply the same session invalidation behavior to other session termination events where required by the application’s security design.
+The vulnerable query was replaced with a parameterized query:
 
-### Retest
+```python
+query = "SELECT * FROM users WHERE username = ? AND password = ?"
+cursor.execute(query, (username, password))
+```
 
-1. Log in and capture the authenticated request to `/profile`.
-2. Save the session cookie for the test.
-3. Log out.
-4. Replay the old `/profile` request with the captured cookie.
-5. Confirm that the application denies access or redirects to login.
-6. Confirm that the old cookie cannot retrieve the profile.
-7. Save the new request and response as remediation evidence.
+**Retest result:**
 
-**Expected result:** A session that has been logged out or revoked cannot access protected pages.
+- The crafted password payload `' OR '1'='1` was rejected.
+- The application displayed an invalid username or password message.
+- Valid demonstration credentials (`admin` / `demo123`) continued to work.
 
----
+**Status:** <badge color="success">Passed locally</badge>
 
-## 6. F-02 — Session Cookie Missing Secure and SameSite
+**Evidence:**
 
-**Affected response:** Login response from `POST /`  
-**Assessment evidence:** `evidence/Task3/03-login-response-session-cookie.png`
+- `evidence/Task5/sqli-fix-blocked.png`
+- `evidence/Task5/sqli-fix-valid-login.png`
 
-### Problem
+**Developer recommendations:**
 
-The captured login response set a cookie with `HttpOnly` and `Path=/`, but did not include `Secure` or `SameSite`.
+- Use parameterized queries throughout the application.
+- Avoid SQL query construction through string concatenation.
+- Review all database operations for unsafe input handling.
+- Store passwords using a suitable password-hashing algorithm.
+- Apply least-privilege permissions to database accounts.
 
-### Fix instructions
+## 3. Remediation and Retesting Summary
 
-1. Locate the application’s session-cookie configuration.
-2. Configure the application to use HTTPS in deployment.
-3. Set the session cookie’s `Secure` attribute so the browser sends it only over HTTPS.
-4. Keep `HttpOnly` enabled.
-5. Set an appropriate `SameSite` policy based on the application’s required cross-site behavior.
-6. Confirm the configuration applies to all relevant session cookies.
-7. Review any cross-site workflows before selecting the final `SameSite` value.
-
-### Retest
-
-1. Log in to the application over HTTPS.
-2. Inspect the login response’s `Set-Cookie` header.
-3. Confirm that the cookie includes `Secure`, `HttpOnly`, and the selected `SameSite` value.
-4. Confirm that the browser does not send the cookie over HTTP.
-5. Test required application workflows to ensure the cookie policy does not break them.
-6. Save the new response header and test results as remediation evidence.
-
-**Expected result:** The session cookie has the required attributes and is sent only under the intended transport and browser conditions.
-
----
-
-## 7. Retest Record
-
-Complete this table after implementing and testing each fix.
-
-| Finding | Fix implemented | Retest passed | Evidence |
+| Finding | Fix implemented | Retest status | Evidence |
 |---|---|---|---|
-| F-04 SQL injection | Pending | Pending | Add retest evidence path |
-| F-03 IDOR | Pending | Pending | Add retest evidence path |
-| F-01 Session replay | Pending | Pending | Add retest evidence path |
-| F-02 Cookie attributes | Pending | Pending | Add retest evidence path |
+| F-01: Session logout replay | Server-side token validation and revocation | Passed locally | `evidence/Task5/session-fix-old-cookie-rejected.png` |
+| F-02: Cookie attributes | HttpOnly and SameSite=Lax verified; Secure over HTTPS pending | Partially verified | `evidence/Task5/cookie-samesite-lax.png` |
+| F-03: IDOR | Borrower ownership check | Passed locally | `evidence/Task5/idor-fix-forbidden.png`, `evidence/Task5/idor-fix-own-record.png` |
+| F-04: SQL injection | Parameterized SQL query | Passed locally | `evidence/Task5/sqli-fix-blocked.png`, `evidence/Task5/sqli-fix-valid-login.png` |
 
-Do not mark a finding as fixed until the expected result has been observed and evidence has been saved.
+These results represent local retesting of the demonstration application. They do not establish that all production security requirements have been met.
 
-## 8. Handover Completion
+## 4. Linux Server Hardening
 
-The developer receiving this document should:
+Linux server hardening was also reviewed and documented during the assessment.
 
-1. Review the original finding and evidence in the assessment report.
-2. Implement the remediation steps for the finding.
-3. Run the retest steps.
-4. Save the updated evidence.
-5. Update the retest record.
-6. Report any remaining issue or deviation from the expected result.
+### SSH configuration
 
-## 9. Related Documents
+The intended secure SSH configuration is:
+
+```text
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication no
+```
+
+During the earlier configuration review, `PasswordAuthentication yes` was observed. Therefore, password-based SSH authentication must be disabled and verified before the server can be described as using key-only SSH authentication.
+
+### Additional recommendations
+
+- Disable direct root SSH login.
+- Use SSH key-based authentication.
+- Disable password authentication after confirming key-based access works.
+- Keep the operating system and installed packages updated.
+- Configure firewall rules to allow only necessary traffic.
+- Remove unnecessary services.
+- Apply appropriate file permissions.
+- Monitor authentication logs.
+- Maintain secure backups.
+- Review server configuration regularly.
+
+**Supporting documentation:**
+
+- `docs/linux-hardening-report.md`
+- `docs/secure-server-hardening-checklist.md`
+
+## 5. Developer Action Items
+
+The following tasks should be completed before production deployment.
+
+| Priority | Action | Reason |
+|---|---|---|
+| High | Replace in-memory session storage | Improve session persistence and management |
+| High | Enable HTTPS and Secure cookies | Protect session cookies in transit |
+| High | Verify SSH password authentication is disabled | Reduce remote authentication exposure |
+| High | Use secure password hashing | Protect stored user credentials |
+| High | Enforce database-backed ownership checks | Prevent unauthorized record access |
+| Medium | Review all database queries | Prevent SQL injection in other endpoints |
+| Medium | Implement session expiration | Reduce the risk of session misuse |
+| Medium | Perform regression testing | Confirm fixes do not break normal functionality |
+| Medium | Review logs and monitoring | Improve detection of suspicious activity |
+
+## 6. Retesting Recommendations
+
+After completing the remaining development work, perform the following checks:
+
+1. Test valid and invalid login attempts.
+2. Verify that session identifiers change after authentication.
+3. Confirm that logout invalidates the session.
+4. Attempt to reuse an old session after logout.
+5. Verify cookie attributes over HTTPS.
+6. Attempt to access another user's borrower record.
+7. Confirm that users can still access their own records.
+8. Test SQL injection payloads against all relevant input fields.
+9. Confirm valid application functionality still works.
+10. Verify SSH key-based access and disabled password authentication.
+
+Record the results and save supporting screenshots or logs.
+
+## 7. Evidence and Project Documentation
+
+The project repository contains the assessment reports, hardening documentation, and supporting evidence.
+
+Important files include:
 
 - `docs/final-security-assessment-report.md`
 - `docs/authentication-session-report.md`
 - `docs/authorization-input-handling-report.md`
 - `docs/linux-hardening-report.md`
-- `docs/secure-server-hardening-checklist.md`
 - `docs/scope-and-authorization.md`
+- `docs/secure-server-hardening-checklist.md`
+- `README.md`
+
+Task 5 remediation screenshots are stored in:
+
+`evidence/Task5/`
+
+## 8. Final Handover Status
+
+The application-level fixes for SQL injection, IDOR, and session logout replay have been implemented and passed their documented local retests.
+
+Cookie security attributes have been partially verified. HttpOnly and SameSite=Lax were confirmed, while Secure over HTTPS remains pending.
+
+The in-memory session-token implementation must be replaced before production use. SSH password authentication also requires final verification.
+
+The project is therefore handed over with documented remediation work, local retesting evidence, and clearly identified remaining actions.
 
 ---
 
-## Remediation Status and Retesting
-
-The following fixes were implemented and retested in the local demonstration application:
-
-- **SQL injection:** Replaced the vulnerable string-concatenated query with a parameterized query. The tested bypass payload was rejected, and valid demo login still worked.
-- **IDOR:** Added a borrower ownership check. `testuser` was denied access to `BR-1001` with `403 Forbidden` and could access their own `BR-1002` record.
-- **Session logout:** Added server-side session-token validation and revocation. Replaying the old profile request after logout returned the login page instead of the protected profile.
-- **Cookie attributes:** Verified `HttpOnly` and `SameSite=Lax` in the `Set-Cookie` response.
-
-### Remaining Work
-
-- Enable and verify the `Secure` cookie attribute when the application is served over HTTPS. It remains disabled for local HTTP testing.
-- Replace the in-memory session-token store with persistent server-side session storage before production deployment.
-- Retest the application in its intended deployment environment and run broader regression tests.
-
 **Prepared by:** Amaan Jahangir  
-**Project:** Microfinance Platform Security Assessment & Hardening  
-**Client:** Ezitech
+**Organization:** Ezitech  
+**Project:** Microfinance Platform Security Assessment & Hardening

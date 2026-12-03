@@ -1,137 +1,158 @@
 # Microfinance Platform Security Assessment & Hardening
 
+**Internship Organization:** Ezitech  
 **Intern:** Amaan Jahangir  
-**Client:** Ezitech  
-**Field:** Cyber Security  
-**Project:** Microfinance Platform Security Assessment & Hardening
+**Project Type:** Application Security Assessment and Linux Server Hardening  
+**Environment:** Isolated VirtualBox Laboratory  
+**Assessment Period:** November–December 2026
 
-## Overview
+## Project Overview
 
-This project is a security assessment of a fictional microfinance platform created in an isolated virtual lab. The objective is to assess application security, harden a Linux server, document vulnerabilities, and provide remediation recommendations.
+This project involved assessing the security of a fictional microfinance platform in an isolated laboratory environment.
 
-## Project Tasks
+The assessment focused on authentication, session management, authorization, SQL injection, cookie security, and Linux server hardening.
 
-- [x] Task 1 — Define Scope and Build the Lab Environment
-- [x] Task 2 — Harden the Linux Server and Prove It
-- [ ] Task 3 — Assess Authentication and Session Handling
-- [ ] Task 4 — Test Authorisation and Input Handling
-- [ ] Task 5 — Compile Findings and Handover Package
+The project also involved implementing selected security fixes, retesting the affected functionality, and documenting the results for developer handover.
 
-## Lab Environment
+## Objectives
 
+- Assess authentication and session management.
+- Identify authorization weaknesses.
+- Test for SQL injection vulnerabilities.
+- Evaluate session logout and cookie security.
+- Review Linux SSH configuration and server hardening.
+- Implement selected application-level security improvements.
+- Document findings, remediation, and retesting evidence.
+
+## Tasks Completed
+
+### Task 1 – Assessment Scope and Authorization
+
+Documented the project scope, testing boundaries, authorization, and laboratory environment.
+
+**Documentation:**
+- `docs/scope-and-authorization.md`
+
+### Task 2 – Linux Server Hardening
+
+Reviewed Linux server security configuration and documented recommended hardening measures, including SSH security and access restrictions.
+
+**Documentation:**
+- `docs/linux-hardening-report.md`
+- `docs/secure-server-hardening-checklist.md`
+
+**Note:** Final verification that SSH password authentication is disabled remains pending.
+
+### Task 3 – Authentication and Session Security
+
+Reviewed authentication and session management behavior, identified security weaknesses, and documented the findings and recommendations.
+
+**Documentation:**
+- `docs/authentication-session-report.md`
+
+### Task 4 – Authorization and Input Handling
+
+Assessed access control and input handling, including IDOR and SQL injection testing.
+
+**Documentation:**
+- `docs/authorization-input-handling-report.md`
+
+### Task 5 – Remediation and Retesting
+
+Implemented and locally retested selected application-level security fixes.
+
+**SQL Injection**
+- Replaced unsafe query construction with parameterized SQL.
+- Confirmed that a crafted SQL injection payload was rejected.
+- Confirmed that valid demonstration credentials continued to work.
+
+**IDOR**
+- Added borrower ownership checks.
+- Confirmed that unauthorized access returned HTTP 403.
+- Confirmed that users could access their own borrower records.
+
+**Session Logout Replay**
+- Added server-side session-token validation and revocation.
+- Confirmed that a previously captured session request was rejected after logout.
+
+**Cookie Security**
+- Configured and verified HttpOnly.
+- Configured and verified SameSite=Lax.
+- Secure over HTTPS remains pending.
+
+**Evidence directory:**
+
+`evidence/Task5/`
+
+## Repository Structure
+
+```text
+microfinance-platform-security-assessment/
+│
+├── docs/
+│   ├── scope-and-authorization.md
+│   ├── authentication-session-report.md
+│   ├── authorization-input-handling-report.md
+│   ├── linux-hardening-report.md
+│   ├── secure-server-hardening-checklist.md
+│   ├── final-security-assessment-report.md
+│   └── developer-handover.md
+│
+├── evidence/
+│   └── Task5/
+│       ├── sqli-fix-blocked.png
+│       ├── sqli-fix-valid-login.png
+│       ├── idor-fix-forbidden.png
+│       ├── idor-fix-own-record.png
+│       ├── session-fix-old-cookie-rejected.png
+│       └── cookie-samesite-lax.png
+│
+└── README.md
+```
+
+The application source code and other project files are maintained in the repository alongside the documentation.
+
+## Tools and Technologies
+
+- Python
+- Flask
+- SQLite
+- Ubuntu Linux
 - VirtualBox
-- Ubuntu Linux
-- Nginx
-- Python Flask
-- Static IP address
-- Simulated microfinance web application
+- Burp Suite
+- Git and GitHub
+- SSH
 
-## Scope & Authorization
+## Important Limitations
 
-All testing will be performed exclusively against a fictional application hosted on a virtual machine owned and controlled by the assessor.
+The project was conducted in an isolated educational laboratory and does not represent a production penetration test.
 
-See [`docs/scope-and-authorization.md`](docs/scope-and-authorization.md) for the complete scope, authorization statement, allowed activities, and restrictions.
+The following work remains before production deployment:
 
-## Task 1 – Lab Environment Setup
+1. Enable HTTPS and verify the Secure cookie attribute.
+2. Replace the in-memory session-token dictionary with persistent server-side session storage.
+3. Verify that SSH password authentication is disabled.
+4. Review password storage and ensure secure password hashing.
+5. Perform broader regression and security testing.
 
-### Environment
-- **Virtualization:** Oracle VirtualBox
-- **Operating System:** Ubuntu Server 24.04 LTS
-- **Web Server:** Nginx
-- **Application Framework:** Python Flask
-- **Network:** NAT and Host-Only Adapter
-- **Static IP:** `192.168.56.10`
+## Final Deliverables
 
-### Lab Setup
-A dedicated Ubuntu virtual machine was created to host the fictional microfinance platform. A host-only network was configured to allow communication between the Windows host and the virtual machine.
+- Assessment scope and authorization documentation.
+- Authentication and session security report.
+- Authorization and input-handling report.
+- Linux server hardening report.
+- Secure server hardening checklist.
+- Final security assessment report.
+- Developer handover document.
+- Task 5 remediation and retesting screenshots.
 
-Nginx was installed and configured as a reverse proxy to the Flask application running locally on port 5000.
+## Conclusion
 
-### Application Features
-- Login page with demo authentication.
-- Protected borrower profile page.
-- Logout functionality.
-- Fake borrower information for testing purposes.
+This internship project provided practical experience in application security testing, authentication and authorization assessment, SQL injection testing, session management, Linux hardening, and security remediation.
 
-### Demo Credentials
-- Username: `admin`
-- Password: `demo123`
+The project also demonstrated the importance of documenting vulnerabilities, implementing appropriate fixes, retesting changes, and communicating remaining security requirements to developers.
 
-These credentials are for the isolated lab application only.
+---
 
-### Evidence
-Screenshots of the lab environment, login page, borrower profile, network configuration, Nginx status, and VirtualBox snapshot are available in the `evidence/Task1/` folder.
-
-### Snapshot
-A VirtualBox snapshot named `pre-assessment` was created before beginning security assessment and hardening activities.
-
-## Task 2 — Linux Server Hardening
-
-### Objective
-Harden an Ubuntu Linux server by securing SSH access, configuring a firewall, auditing services, and testing blocked network access.
-
-### Security Measures Implemented
-- SSH public-key authentication configured.
-- Password-based SSH login disabled.
-- Root SSH login disabled.
-- UFW firewall enabled.
-- Incoming connections denied by default.
-- SSH (port 22) and HTTP (port 80) allowed.
-- Firewall block testing performed on port 2222.
-- Firewall logs inspected to confirm blocked traffic.
-- Running services and listening ports audited.
-- FTP and Telnet service units checked.
-
-### Files
-- `docs/linux-hardening-report.md` — Assessment findings and results.
-- `docs/secure-server-hardening-checklist.md` — Security checklist.
-- `evidence/Task2-Linux-Server-Hardening/` — Screenshots of testing and configuration.
-
-### Result
-The Ubuntu server was hardened with secure SSH configuration and firewall rules. A connection attempt to TCP port 2222 was blocked and recorded by UFW, confirming the firewall's filtering behavior.
-
-### Tools
-- Ubuntu Linux
-- OpenSSH
-- UFW
-- Nginx
-- Windows PowerShell
-- `ss`
-- `systemctl`
-- `journalctl` / UFW logs
-- `Test-NetConnection`
-
-### Safety
-This assessment is performed on a self-created fictional application in an isolated lab environment. No real customer information or production systems are involved.
-
-## Task 3 — Authentication and Session Handling
-
-Tested login behavior, session-cookie attributes, logout, and replay of a previously issued session cookie using Burp Suite Community Edition against the local fictional application.
-
-### Findings
-- A previously issued session cookie was accepted when replayed against `/profile` after logout.
-- The session cookie included `HttpOnly` but did not include `Secure` or `SameSite` in the captured response.
-
-### Evidence and report
-- Report: `docs/authentication-session-report.md`
-- Screenshots: `evidence/Task3/`
-
-The report includes the observed requests and responses, impact, recommendations, and retesting steps. Sensitive cookie values and profile details are redacted from public evidence.
-
-### Task 4 — Authorization and Input Handling
-
-Tested object-level authorisation using a second test account, and tested the login form's input handling for SQL injection, using Burp Suite Community Edition against the local fictional application.
-
-### Findings
-**IDOR:** The /borrower/<borrower_id> endpoint checked that a session was logged in, but did not check that the session's account was authorized to view the requested borrower ID. The testuser account was able to retrieve the admin account's borrower record by changing the ID in the URL.
-**SQL Injection:** The login route built its database query by concatenating user input directly into the SQL statement. Submitting ' OR '1'='1 as the password bypassed authentication and logged in without a valid password.
-
-### Evidence and report
-- Report: `docs/authorization-input-handling-report.md`
-- Screenshots: `evidence/Task4/`
-
-The report includes the exact observed requests and responses for both findings, impact, remediation recommendations, and retesting steps. Session-cookie values are redacted from public evidence.
-
-## Disclaimer
-
-This project is conducted for educational and defensive cybersecurity purposes. No real financial platform, customer information, or production infrastructure is involved.
+**Prepared by:** Amaan Jahangir  
+**Organization:** Ezitech

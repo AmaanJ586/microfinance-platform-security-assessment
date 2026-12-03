@@ -3,400 +3,378 @@
 
 **Client:** Ezitech  
 **Assessor:** Amaan Jahangir  
-**Assessment type:** Security assessment of a fictional microfinance application and Linux server hardening  
+**Assessment type:** Application security assessment and Linux server hardening  
 **Assessment environment:** Isolated VirtualBox lab  
 **Assessment date:** November–December 2026  
-**Report status:** Final assessment findings; remediation verification not yet evidenced
+**Report status:** Final assessment findings with remediation implemented and locally retested; HTTPS cookie verification and production hardening remain pending.
 
 ---
 
 ## 1. Executive Summary
 
-A security assessment was performed against a fictional microfinance web application hosted in an isolated Ubuntu virtual machine. The assessment covered application authentication and session handling, borrower-record authorization, login input handling, and Linux server hardening.
+A security assessment was conducted against a fictional microfinance platform in an isolated VirtualBox laboratory environment. The assessment focused on identifying application-level security weaknesses, reviewing authentication and session management, testing authorization controls, evaluating input handling, and documenting Linux server hardening measures.
 
-Four application security findings were documented:
+The assessment identified security weaknesses involving session management, cookie security attributes, insecure direct object references (IDOR), and SQL injection.
 
-1. A previously issued session cookie remained usable after logout.
-2. The session cookie did not include the `Secure` or `SameSite` attributes in the captured login response.
-3. An authenticated test account could retrieve another account’s borrower record by changing the borrower ID in the URL.
-4. A crafted password input bypassed the login check through SQL injection.
+Remediation was subsequently implemented in the local Flask demonstration application. Retesting confirmed that:
 
-The Linux server hardening work included SSH configuration, UFW firewall rules, blocked-port testing, service review, and listening-port inspection.
+- The SQL injection test payload was rejected, while valid demonstration credentials continued to work.
+- An authenticated test user was prevented from accessing another borrower's record.
+- A previously captured session request was rejected after logout.
+- The HttpOnly and SameSite=Lax cookie attributes were verified.
 
-The application findings could expose borrower information or allow unauthorized account access if the same behavior existed in a production system. The assessment was conducted against a local simulated application and does not establish the security of any production environment.
+Some limitations remain. The Secure cookie attribute has not been verified over HTTPS, and the demonstration application's active session-token store is held in memory. The session implementation therefore requires further work before production use.
 
-This report records the observed behavior and recommends remediation. It does not claim that the application vulnerabilities have been fixed or that remediation retesting has passed.
+This report documents the assessment findings, remediation work, retesting results, evidence, and remaining recommendations.
 
-## 2. Scope and Authorization
+## 2. Assessment Objectives
 
-### 2.1 Objective
+The objectives of this assessment were to:
 
-The objective was to assess the security of a simulated microfinance application, harden its Ubuntu server, document reproducible findings, and provide remediation guidance for developers.
+1. Review authentication and session management controls.
+2. Identify weaknesses in authorization and access control.
+3. Test application input handling for SQL injection.
+4. Assess whether users could access records belonging to other users.
+5. Review session behavior after logout.
+6. Review cookie security attributes.
+7. Assess and document Linux server hardening measures.
+8. Provide practical remediation recommendations and supporting evidence.
 
-### 2.2 In-scope environment
+## 3. Scope and Assessment Environment
 
-- VirtualBox virtual machine running Ubuntu Linux
-- Nginx web server
-- Python Flask simulated application
-- Local test accounts and simulated borrower records
-- Burp Suite Community Edition for HTTP testing
-- SSH, UFW, service configuration, and network-port review
+### 3.1 In-scope components
 
-The application was accessed at the lab address `192.168.56.10`.
+The assessment covered:
 
-### 2.3 Authorization and limitations
+- The fictional microfinance Flask web application.
+- User authentication and login functionality.
+- Session creation, validation, and logout behavior.
+- Borrower record access and authorization.
+- SQL query handling.
+- Browser cookie security attributes.
+- Linux server security configuration and hardening documentation.
 
-Testing was limited to the fictional application and virtual machine created and controlled by the assessor. No real customer accounts, production systems, or real borrower information were tested.
+### 3.2 Environment
 
-The assessment was not a production penetration test. Results reflect the behavior observed in the local test environment.
+Testing was performed in an isolated VirtualBox laboratory environment. The Flask application was used as a demonstration target, and Burp Suite was used to inspect and replay HTTP requests during testing.
 
-## 3. Assessment Summary
+The assessment was performed for educational and authorized internship purposes.
 
-| Area | Result |
-|---|---|
-| Scope and lab setup | Documented in the scope and authorization file |
-| Linux hardening | SSH and UFW controls configured and tested |
-| Authentication and sessions | Two findings documented |
-| Authorization and input handling | Two findings documented |
-| Remediation verification | Not evidenced in the supplied reports |
+### 3.3 Scope limitations
 
-## 4. Findings
+The assessment was limited to the laboratory application and virtual machine environment. It was not a penetration test of a live financial institution or production microfinance system.
 
-### F-01 — Session Remains Usable After Logout
+The results should not be interpreted as proof that every possible vulnerability has been identified.
 
-**Severity:** High  
-**Category:** Session management  
-**Affected endpoint:** `GET /profile`
+## 4. Methodology
 
-#### Summary
+The assessment followed a structured security testing process:
 
-The application accepted a previously issued session cookie after the user had logged out. Replaying the old cookie in Burp Repeater returned the borrower profile with HTTP `200 OK`.
+1. Reviewed the application and assessment scope.
+2. Inspected authentication and session-related behavior.
+3. Examined HTTP requests and responses using Burp Suite.
+4. Tested authorization by attempting to access borrower records using different user accounts.
+5. Tested input handling using controlled SQL injection payloads.
+6. Reviewed session behavior before and after logout.
+7. Inspected cookie attributes in HTTP responses.
+8. Reviewed Linux server hardening configuration.
+9. Implemented selected application-level fixes.
+10. Retested the affected functionality and documented the results.
 
-#### Reproduction steps
+All testing was performed within the authorized laboratory environment.
 
-1. Log in to the local test application.
-2. Capture the authenticated request to `/profile` in Burp Suite.
-3. Copy the session cookie from the request.
-4. Log out of the application.
-5. Send the previously captured `/profile` request again in Burp Repeater, retaining the old cookie.
-6. Observe the response.
+## 5. Assessment Findings
 
-#### Request
+### 5.1 F-01: Session Management and Logout Replay
 
-```http
-GET /profile HTTP/1.1
-Host: 192.168.56.10
-Cookie: session=<REDACTED_SESSION_COOKIE>
-```
+**Area:** Authentication and session management  
+**Risk:** Unauthorized reuse of an authenticated session
 
-#### Observed response
+**Observation:**
 
-```http
-HTTP/1.1 200 OK
-Content-Type: text/html; charset=utf-8
-```
+Session handling was assessed to determine whether a previously authenticated session could still be used after logout.
 
-The response contained the Borrower Profile page. Sensitive profile values are redacted in the report.
+A captured authenticated request was replayed using Burp Suite. The test demonstrated that session invalidation needed to be enforced on the server side rather than relying only on clearing the browser session.
 
-#### Impact
+**Potential impact:**
 
-A person who obtains a valid session cookie may be able to continue using that session after the legitimate user logs out. This weakens logout protection and may expose borrower information, particularly if a cookie is exposed or left available on a shared device.
+If an authenticated session remains valid after logout, someone who obtains the session cookie may be able to reuse it and access protected application functionality.
 
-#### Evidence
+**Remediation implemented:**
 
-- `evidence/Task3/07-replayed-profile-request.png`
-- `evidence/Task3/08-replay-after-logout-profile-response.png`
+The Flask demonstration application was updated to:
 
-#### Remediation
+- Generate a session token after successful login.
+- Store the active token on the server.
+- Validate the token when accessing protected routes.
+- Revoke the active token during logout.
+- Clear the browser session during logout.
 
-1. Invalidate the session on the server when the user logs out.
-2. If the application uses signed client-side session cookies, implement a server-side revocation mechanism or another design that prevents previously issued sessions from remaining valid.
-3. Clear the browser’s session cookie during logout as an additional measure; clearing the browser cookie alone does not invalidate a copied cookie.
-4. Apply the same session invalidation behavior to other session termination events, such as account logout from all devices or password changes, where required by the application’s security design.
+**Retesting result:**
 
-#### Retest
+The previously captured authenticated request worked before logout. After logout, replaying the old request no longer provided access to the protected profile and returned the login page.
 
-Log in, capture the session cookie, log out, and replay the old cookie against `/profile`. The expected result is denial of access or redirection to login. The old cookie must not return an authenticated profile.
+**Status:** Local retest passed.
 
----
+**Remaining limitation:**
 
-### F-02 — Session Cookie Missing Secure and SameSite Attributes
+The current active session-token store uses an in-memory Python dictionary. This is suitable only for the local demonstration. Application restarts clear the stored tokens, and the implementation does not provide robust multi-session management.
 
-**Severity:** Medium  
-**Category:** Cookie security  
-**Affected response:** Login response from `POST /`
+A production system should use persistent server-side session storage with appropriate expiration, revocation, and session lifecycle controls.
 
-#### Summary
+### 5.2 F-02: Cookie Security Attributes
 
-The captured login response set a session cookie with `HttpOnly` and `Path=/`, but did not include `Secure` or `SameSite`.
+**Area:** Browser session security  
+**Risk:** Session cookie exposure and misuse
 
-#### Reproduction steps
+**Observation:**
 
-1. Submit a valid login request to the local application.
-2. Inspect the login response in Burp Suite.
-3. Review the `Set-Cookie` header.
+The session cookie configuration was reviewed to determine whether appropriate security attributes were being applied.
 
-#### Observed response header
+The relevant attributes are:
 
-```http
-HTTP/1.1 302 FOUND
-Location: /profile
-Set-Cookie: session=<REDACTED_SESSION_COOKIE>; HttpOnly; Path=/
-```
+- **HttpOnly:** Prevents JavaScript from reading the session cookie.
+- **SameSite:** Helps reduce cross-site request forgery risks by controlling when cookies are sent with cross-site requests.
+- **Secure:** Restricts cookie transmission to HTTPS connections.
 
-#### Impact
+**Remediation implemented:**
 
-Without `Secure`, a browser may send the cookie over an unencrypted HTTP connection. Without an appropriate `SameSite` policy, the application may have less protection against some cross-site request forgery scenarios. The practical risk depends on deployment conditions and other protections.
-
-#### Evidence
-
-- `evidence/Task3/03-login-response-session-cookie.png`
-
-#### Remediation
-
-1. Serve the application over HTTPS in deployment.
-2. Configure the session cookie with `Secure`, `HttpOnly`, and an appropriate `SameSite` value.
-3. Review the framework’s session-cookie configuration and ensure it is applied consistently.
-4. Confirm that any cross-site workflows required by the application continue to work with the selected `SameSite` policy.
-
-#### Retest
-
-Inspect the login response and verify that the cookie includes the required attributes. Confirm that the cookie is not sent over HTTP and that application workflows behave as intended with the configured `SameSite` policy.
-
----
-
-### F-03 — Borrower Record Access Does Not Enforce Ownership
-
-**Severity:** High  
-**Category:** Broken access control / IDOR  
-**Affected endpoint:** `GET /borrower/<borrower_id>`
-
-#### Summary
-
-The `testuser` account, associated with borrower record `BR-1002`, was able to request `/borrower/BR-1001` and receive the record associated with the admin account. The endpoint checked whether a session existed but did not verify that the logged-in account was authorized to access the requested borrower ID.
-
-#### Reproduction steps
-
-1. Log in as `testuser`.
-2. Confirm that the account’s own borrower record is `BR-1002`.
-3. Capture an authenticated request in Burp Suite.
-4. Change the requested path to `/borrower/BR-1001`.
-5. Send the request using the `testuser` session cookie.
-6. Observe whether the server returns the requested record.
-
-#### Request
-
-```http
-GET /borrower/BR-1001 HTTP/1.1
-Host: 192.168.56.10
-Cookie: session=<REDACTED_SESSION_COOKIE>
-```
-
-#### Observed response
-
-```http
-HTTP/1.1 200 OK
-Content-Type: text/html; charset=utf-8
-```
-
-The response contained the borrower record for `BR-1001`, including borrower name, ID, loan amount, loan status, and phone number. The report’s evidence uses simulated data.
-
-#### Impact
-
-An authenticated user can change the borrower ID in the URL to retrieve another borrower’s record. In a real deployment, this could expose personal and financial information belonging to other borrowers.
-
-#### Evidence
-
-- `evidence/Task4/idor-01-login-request.png`
-- `evidence/Task4/idor-02-testuser-profile-request.png`
-- `evidence/Task4/idor-03-testuser-accesses-BR1001.png`
-
-#### Remediation
-
-1. Identify the authenticated user from the server-side session.
-2. Retrieve the requested borrower record using the supplied borrower ID.
-3. Verify that the authenticated user is authorized to access that record before returning any borrower data.
-4. Return `403 Forbidden` or an appropriate non-disclosing response when the user is not authorized.
-5. Apply object-level authorization checks to every endpoint that accepts an object ID from the client.
-6. Add automated tests for both authorized and unauthorized borrower-record access.
-
-#### Retest
-
-Log in as `testuser` and request `/borrower/BR-1001`. The application must not return the admin borrower record. Confirm that `testuser` can still access their own authorized record.
-
----
-
-### F-04 — SQL Injection Allows Login Authentication Bypass
-
-**Severity:** Critical  
-**Category:** SQL injection / authentication bypass  
-**Affected endpoint:** `POST /`
-
-#### Summary
-
-The login route concatenated submitted username and password values directly into a SQL query. A crafted password value caused the server to redirect to `/profile`, matching the successful-login response, despite an invalid password.
-
-#### Reproduction steps
-
-1. Submit a baseline login request using username `admin` and an incorrect password.
-2. Confirm that the login is rejected and does not redirect to `/profile`.
-3. Submit the crafted password shown below using the same test account.
-4. Observe the response and compare it with the baseline result.
-
-#### Baseline request
-
-```http
-POST / HTTP/1.1
-Host: 192.168.56.10
-Content-Type: application/x-www-form-urlencoded
-
-username=admin&password=wrong123
-```
-
-**Observed result:** Login rejected; no redirect to `/profile`.
-
-#### Payload request
-
-```http
-POST / HTTP/1.1
-Host: 192.168.56.10
-Content-Type: application/x-www-form-urlencoded
-
-username=admin&password=' OR '1'='1
-```
-
-#### Observed response
-
-```http
-HTTP/1.1 302 FOUND
-Location: /profile
-```
-
-The response matched the application’s successful-login redirect.
-
-The injected input made the query equivalent to:
-
-```sql
-SELECT * FROM users
-WHERE username = 'admin' AND password = '' OR '1'='1'
-```
-
-The expression `'1'='1'` is always true. The application treated the query result as successful authentication.
-
-#### Impact
-
-An attacker who knows or guesses a valid username may be able to log in without knowing the account’s password. In a real deployment, this could allow account takeover, including access to administrative accounts, depending on the application’s account model and query behavior.
-
-#### Evidence
-
-- `evidence/Task4/sqli-01-baseline-failed-login-normal.png`
-- `evidence/Task4/sqli-02-confirmed-login-bypass.png`
-
-#### Remediation
-
-1. Replace SQL string concatenation with parameterized queries.
-2. Use the parameter-binding syntax supported by the database driver.
-3. Store password hashes rather than plaintext passwords.
-4. Verify passwords using a password-hashing library’s verification function.
-5. Return a generic login failure message for invalid credentials.
-6. Add automated tests covering normal invalid credentials and SQL injection payloads.
-
-Example parameterized query for a SQLite-style database:
+The Flask application was configured to use:
 
 ```python
-cursor.execute(
-    "SELECT * FROM users WHERE username = ?",
-    (username,)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=False,
 )
 ```
 
-Retrieve the matching user using the parameterized username query, then verify the submitted password against the stored password hash. Do not compare a submitted password directly with a plaintext database value.
+The Secure attribute was disabled during local HTTP testing because the demonstration application was not running over HTTPS.
 
-#### Retest
+**Retesting result:**
 
-Submit the same SQL injection payload as the password. The application must reject the login, just as it rejects a normal incorrect password. Confirm that the database query treats the submitted value as data rather than executable SQL.
+- HttpOnly: Configured and verified.
+- SameSite=Lax: Configured and verified.
+- Secure: Not verified over HTTPS; disabled for local HTTP testing.
 
----
+**Status:** Partially verified.
 
-## 5. Linux Server Hardening
+**Recommendation:**
 
-The Ubuntu server hardening report documents the following controls:
+For production deployment, configure HTTPS and enable:
 
-- Root SSH login disabled.
-- SSH public-key authentication enabled.
-- SSH password authentication disabled.
-- Key-based SSH login tested successfully.
-- UFW enabled with incoming connections denied by default.
-- TCP ports 22 (SSH) and 80 (HTTP) allowed.
-- A connection attempt to TCP port 2222 was blocked and recorded in UFW logs.
-- Running services and listening ports reviewed.
-- FTP and Telnet service units checked; no matching units were found.
+```python
+SESSION_COOKIE_SECURE = True
+```
 
-The supplied report records the SSH configuration as `PermitRootLogin no`, `PubkeyAuthentication yes`, and `PasswordAuthentication no`.
+The Secure attribute should then be verified through an HTTPS response.
 
-**Evidence location:** `evidence/Task2-Linux-Server-Hardening/`
+### 5.3 F-03: Insecure Direct Object Reference (IDOR)
 
-The hardening report and checklist document these results. They should not be interpreted as proof that the application findings above have been remediated.
+**Area:** Authorization and access control  
+**Risk:** Unauthorized access to another user's borrower record
 
-## 6. Remediation Plan
+**Observation:**
 
-| Priority | Finding | Required action | Verification |
-|---|---|---|---|
-| 1 | F-04 SQL injection | Use parameterized queries and password hashing | Injection payload fails to authenticate |
-| 2 | F-03 IDOR | Enforce borrower-record ownership on every relevant endpoint | Unauthorized borrower ID returns no record |
-| 3 | F-01 Session replay | Revoke or invalidate sessions on logout | Replayed old cookie is denied |
-| 4 | F-02 Cookie attributes | Configure HTTPS and appropriate cookie attributes | Login response includes required attributes |
+The borrower detail functionality was assessed to determine whether a logged-in user could access another borrower's information by changing the borrower identifier in the URL.
 
-## 7. Retest and Closure Criteria
+An authorization weakness could allow one authenticated user to access records belonging to another user.
 
-A finding should be marked fixed only after the relevant remediation has been implemented and retested.
+**Potential impact:**
 
-For each finding:
+Unauthorized access to borrower records could expose sensitive financial or personal information.
 
-1. Record the code or configuration change.
-2. Repeat the original reproduction steps.
-3. Capture the new request and response.
-4. Confirm that the expected secure behavior occurs.
-5. Store the retest evidence and update the finding status.
+**Remediation implemented:**
 
-The supplied assessment reports document the original findings and recommended fixes. They do not provide evidence that all four application findings have passed remediation retesting.
+An ownership check was added to the borrower detail route. The application compares the authenticated username with the borrower identifier that the user is permitted to access.
+
+The demonstration ownership mapping is:
+
+```python
+owners = {
+    "admin": "BR-1001",
+    "testuser": "BR-1002"
+}
+```
+
+The application checks the authenticated user and denies access when the requested borrower record does not belong to that user.
+
+**Retesting result:**
+
+- The `testuser` account attempting to access `/borrower/BR-1001` received a Forbidden (403) response.
+- The same account accessing its own `/borrower/BR-1002` record was allowed.
+
+**Status:** Local retest passed.
+
+**Recommendation:**
+
+In a production application, ownership should be checked against trusted database records and enforced on every request. Access-control checks should not rely on hardcoded demonstration mappings.
+
+### 5.4 F-04: SQL Injection
+
+**Area:** Input handling and database queries  
+**Risk:** Unauthorized database access or manipulation
+
+**Observation:**
+
+The login functionality was reviewed for unsafe SQL query construction.
+
+Building SQL statements by directly concatenating user input can allow an attacker to alter the intended query.
+
+**Potential impact:**
+
+Successful SQL injection could allow unauthorized authentication, access to sensitive records, or manipulation of database information, depending on database permissions and application design.
+
+**Remediation implemented:**
+
+The vulnerable query construction was replaced with a parameterized SQL query:
+
+```python
+query = "SELECT * FROM users WHERE username = ? AND password = ?"
+cursor.execute(query, (username, password))
+```
+
+This ensures that the supplied values are passed as parameters rather than being interpreted as SQL query instructions.
+
+**Retesting result:**
+
+- A crafted password payload (`' OR '1'='1`) was rejected with an invalid username or password message.
+- The valid demonstration credentials (`admin` / `demo123`) continued to authenticate successfully.
+
+**Status:** Local retest passed.
+
+**Recommendation:**
+
+Use parameterized queries consistently throughout the application. Production authentication should also store passwords using a suitable password-hashing algorithm rather than plaintext passwords.
+
+## 6. Linux Server Hardening
+
+Linux server hardening was included as part of the internship assessment.
+
+The work covered reviewing SSH configuration and documenting security measures intended to reduce unnecessary access and improve server security.
+
+### 6.1 SSH configuration
+
+SSH security settings reviewed included:
+
+- Root login restrictions.
+- Public-key authentication.
+- Password authentication.
+- Access through SSH keys.
+
+The intended secure configuration is:
+
+```text
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication no
+```
+
+**Verification limitation:**
+
+During the earlier SSH configuration review, `PasswordAuthentication yes` was observed. Therefore, password-based SSH authentication should not be reported as successfully disabled unless the final configuration is changed and verified.
+
+The final server configuration should be checked and tested before claiming that SSH is restricted to key-based authentication.
+
+### 6.2 Hardening recommendations
+
+The following measures are recommended:
+
+- Disable direct root SSH login.
+- Use SSH key-based authentication.
+- Disable password-based SSH authentication after confirming key-based access works.
+- Keep the operating system and installed packages updated.
+- Remove or disable unnecessary services.
+- Apply firewall rules that allow only required traffic.
+- Use appropriate file permissions.
+- Monitor authentication logs.
+- Maintain secure backups.
+- Review SSH and firewall configurations regularly.
+
+The Linux hardening report and checklist provide supporting documentation for this part of the assessment.
+
+## 7. Remediation and Retesting Status
+
+The following table summarizes the application-level remediation work completed during Task 5.
+
+| Finding | Remediation | Local retest result |
+|---|---|---|
+| F-01: Session logout replay | Server-side session-token validation and revocation added | Passed |
+| F-02: Cookie attributes | HttpOnly and SameSite=Lax verified; Secure over HTTPS pending | Partially verified |
+| F-03: IDOR | Borrower ownership check added | Passed |
+| F-04: SQL injection | Parameterized SQL query implemented | Passed |
+
+### 7.1 Retesting limitations
+
+The results represent local testing of the demonstration application. They do not establish that the application is production-ready.
+
+The following work remains:
+
+1. Enable and verify Secure cookies over HTTPS.
+2. Replace the in-memory session-token dictionary with persistent server-side session management.
+3. Verify SSH password authentication is disabled in the final server configuration.
+4. Perform broader regression testing after remediation.
+5. Review database password storage and other production authentication controls.
 
 ## 8. Evidence Index
 
-| Assessment area | Evidence location |
+Evidence is organized in the project repository.
+
+### 8.1 Previous assessment evidence
+
+The earlier assessment evidence and reports are organized under the relevant Task folders.
+
+The documentation includes:
+
+- Authentication and session assessment.
+- Authorization and input-handling assessment.
+- Linux hardening assessment.
+- Scope and authorization documentation.
+- Secure server hardening checklist.
+
+### 8.2 Task 5 remediation evidence
+
+The following screenshots are stored under `evidence/Task5/`:
+
+| Evidence file | Description |
 |---|---|
-| Scope and authorization | `docs/scope-and-authorization.md` |
-| Linux hardening | `evidence/Task2-Linux-Server-Hardening/` |
-| Authentication and sessions | `evidence/Task3/` |
-| Authorization and SQL injection | `evidence/Task4/` |
+| `sqli-fix-blocked.png` | SQL injection payload rejected after remediation |
+| `sqli-fix-valid-login.png` | Valid demonstration login still works |
+| `idor-fix-forbidden.png` | Unauthorized borrower record access denied |
+| `idor-fix-own-record.png` | User can access their own borrower record |
+| `session-fix-old-cookie-rejected.png` | Old session request rejected after logout |
+| `cookie-samesite-lax.png` | Cookie SameSite attribute verification |
 
-## Remediation and Retesting Status
+These screenshots support the documented local retesting results.
 
-The following remediation changes were implemented and retested in the local demonstration application.
+## 9. Recommendations and Next Steps
 
-| Finding | Remediation and retest result |
-|---|---|
-| SQL injection | Replaced string-concatenated SQL with a parameterized query. The tested login-bypass payload was rejected, and valid demo credentials still worked. |
-| IDOR | Added a borrower ownership check. `testuser` received `403 Forbidden` when requesting `BR-1001` and could access their own `BR-1002` record. |
-| Session logout | Added server-side session-token validation and revocation. Replaying the old profile request after logout displayed the login page instead of the protected profile. |
-| Cookie attributes | Verified `HttpOnly` and `SameSite=Lax` in the `Set-Cookie` response. |
+The following actions are recommended before any production deployment:
 
-### Remaining Work and Limitations
+1. **Complete HTTPS configuration:** Deploy behind HTTPS, enable the Secure cookie attribute, and verify it in browser responses.
+2. **Improve session storage:** Replace the in-memory token dictionary with persistent server-side session management.
+3. **Strengthen authentication:** Use secure password hashing and appropriate login protections.
+4. **Maintain authorization checks:** Enforce record ownership and role-based access control on every protected endpoint.
+5. **Use parameterized database queries:** Apply safe query handling throughout the application.
+6. **Complete SSH hardening:** Verify that password authentication is disabled and key-based access works.
+7. **Perform regression testing:** Retest normal application functionality after all security changes.
+8. **Maintain evidence:** Keep screenshots, configuration records, and retesting notes organized in the repository.
 
-- The `Secure` cookie attribute was not verified over HTTPS. It remains disabled for local HTTP testing and must be enabled and tested when the application is served over HTTPS.
-- The session-token revocation store is in memory. Restarting the application clears it; production deployment should use persistent server-side session storage.
-- Retesting was limited to the documented test cases. These results do not establish that all possible attacks have been eliminated.
-- 
-## 9. Conclusion
+## 10. Conclusion
 
-The assessment identified weaknesses in session invalidation, cookie configuration, borrower-record authorization, and login query handling in the fictional microfinance application. The most significant observed application risks were unauthorized borrower-record access and authentication bypass through SQL injection.
+The security assessment identified weaknesses in session management, cookie security attributes, authorization, and SQL query handling within the fictional microfinance application.
 
-The Ubuntu server was also hardened through SSH and firewall configuration, with supporting checks documented in the Linux hardening report.
+Remediation was implemented for the SQL injection, IDOR, and session logout replay issues. Local retesting confirmed that the tested SQL injection payload was rejected, unauthorized borrower access was denied, and a previously captured session request was rejected after logout.
 
-The findings provide a basis for developer remediation. The application should not be considered remediated until the recommended changes have been implemented and the retest criteria in this report have been satisfied.
+HttpOnly and SameSite=Lax cookie attributes were also verified. However, Secure cookie verification over HTTPS remains pending. The in-memory session-token implementation and outstanding SSH configuration verification also require further work.
+
+The assessment demonstrates the importance of secure authentication, server-side authorization, safe database query handling, session lifecycle management, and operating system hardening.
+
+The project provides documented findings, remediation work, retesting evidence, and practical recommendations for developers to use when improving application security.
 
 ---
 
-**Report prepared by:** Amaan Jahangir  
+**Prepared by:** Amaan Jahangir  
+**Organization:** Ezitech  
 **Project:** Microfinance Platform Security Assessment & Hardening  
-**Client:** Ezitech
+**Assessment environment:** Isolated VirtualBox laboratory
