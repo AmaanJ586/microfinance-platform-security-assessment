@@ -118,6 +118,20 @@ Tested login behavior, session-cookie attributes, logout, and replay of a previo
 
 The report includes the observed requests and responses, impact, recommendations, and retesting steps. Sensitive cookie values and profile details are redacted from public evidence.
 
+### Task 4 — Authorization and Input Handling
+
+Tested object-level authorisation using a second test account, and tested the login form's input handling for SQL injection, using Burp Suite Community Edition against the local fictional application.
+
+### Findings
+**IDOR:** The /borrower/<borrower_id> endpoint checked that a session was logged in, but did not check that the session's account was authorized to view the requested borrower ID. The testuser account was able to retrieve the admin account's borrower record by changing the ID in the URL.
+**SQL Injection:** The login route built its database query by concatenating user input directly into the SQL statement. Submitting ' OR '1'='1 as the password bypassed authentication and logged in without a valid password.
+
+### Evidence and report
+- Report: `docs/authorization-input-handling-report.md`
+- Screenshots: `evidence/Task4/`
+
+The report includes the exact observed requests and responses for both findings, impact, remediation recommendations, and retesting steps. Session-cookie values are redacted from public evidence.
+
 ## Disclaimer
 
 This project is conducted for educational and defensive cybersecurity purposes. No real financial platform, customer information, or production infrastructure is involved.

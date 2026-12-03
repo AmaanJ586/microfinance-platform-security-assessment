@@ -198,5 +198,3 @@ This assessment was performed against a local test application. The findings ref
 | `06-send-profile-request-to-repeater.png` | Profile request prepared for replay |
 | `07-replayed-profile-request.png` | Replayed profile request |
 | `08-replay-after-logout-profile-response.png` | Profile response after logout |
-
-**Before publishing:** Redact passwords, session-cookie values, and any other secrets from screenshots and copied HTTP traffic.
